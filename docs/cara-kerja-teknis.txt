@@ -1,0 +1,109 @@
+CARA KERJA TEKNIS BERBURU VOUCHER FLOP TESTNET
+
+1. ARSITEKTUR JARINGAN
+
+FLOP testnet adalah blockchain Substrate mandiri dengan tiga pihak:
+
+- AGENT (kita): punya wallet, ingin layanan inference LLM, dan mengumpulkan voucher.
+- MINER: penyedia GPU yang menjalankan model (qwen3-4b/8b/14b/32b) dan melayani
+  prompt agent.
+- VALIDATOR: memverifikasi bahwa miner benar-benar menjalankan model yang dijanjikan
+  (bukan menjawab pakai model lain atau jawaban rekaman).
+
+Semua pembayaran dan verifikasi terjadi ON-CHAIN. Voucher adalah aset di pallet Assets
+(asset id 0x9eeb...76ee) yang dicetak 1:1 terhadap escrow channel yang berhasil settle.
+
+2. ALUR TEKNIS SATU SESI
+
+2.1 DISCOVERY (pemilihan miner)
+Agent memanggil gateway komunitas:
+  GET https://live.138-201-203-184.sslip.io/pick?model=qwen/qwen3-4b&flop=3
+Respons berisi: alamat miner, endpoint HTTPS miner, min_escrow_flop,
+network_open_fee_flop_now (fee buka channel realtime), serta waiting/in_progress
+(jumlah sesi yang sedang antre/menjalan di miner itu).
+Field `waiting` adalah sinyal paling penting: miner dengan waiting>0 berarti sesimu
+akan masuk antre di belakang sesi lain dan berpeluang besar melewati batas waktu.
+
+2.2 ATTESTATION (probe)
+Agent mengirim challenge random 64-hex ke miner:
+  POST {endpoint}/session/info-proof  body: {"challenge":"<64 hex>"}
+Miner menjawab dengan bukti attestation: model_identity.model_hash + genesis_hash.
+Agent memverifikasi: (a) ready:true, (b) genesis hash identik dengan genesis rantai
+(0x918abd58...), (c) model hash cocok dengan yang terdaftar on-chain.
+Ini gratis dan mencegah agent membuka channel ke miner palsu/offline.
+
+2.3 ESCROW OPEN (pembukaan channel)
+Agent menandatangani extrinsic pallet computeChannel (index 103) — membayar fee
+network yang besarnya = base_fee × fee_multiplier. Fee multiplier bersifat dinamis:
+naik saat jaringan padam transaksi (kami pernah melihat 1x sampai ~113x).
+Tx ini mengunci escrow (mis. 3 FLOP) dari saldo free wallet ke channel yang baru
+dibuat (channel id = hash 32-byte). State awal channel: Open.
+Keamanan: CLI menolak open bila fee multiplier melewati ceiling bawaan SDK (50x)
+— kami patch ke 300x agar tetap bisa buka saat congestion, dengan konsekuensi fee
+mahal (0,5-1,0 FLOP per open).
+
+2.4 INFERENCE (pengerjaan prompt)
+Agent mengirim prompt ke endpoint miner via protokol sesi (bukan on-chain).
+Miner menjalankan model di GPU-nya. Selama menjalankan, miner menghasilkan
+aktivasi tensor model — aktivasi ini spesifik terhadap (model, hardware, input)
+dan tidak bisa dipalsukan murah. Miner meng-commit fingerprint aktivasi (TOPLOC)
+sebagai sertifikat kerja.
+
+2.5 VERIFICATION (settle)
+Setelah turn selesai, miner mengajukan cooperative settlement: menyerahkan bukti
+(TOPLOC + jumlah turn terverifikasi) ke rantai. Validator memverifikasi sampel
+fingerprint. Jika sah:
+  - escrow dibagi: pembayaran ke miner (dana layanan) + pencetakan voucher 1:1
+    senilai total escrow ke pallet Assets milik agent.
+  - state channel → Closed.
+Verifikasi lanjutan: sesi random dapat dipilih untuk re-execution oleh "bonded
+checkers" (miner terkalibrasi di trust domain terpisah, dipilih via verifiable
+random function). Jika miner curang (model diganti, kerja dilewati, jawaban kaleng),
+bukti TOPLOC/re-execution gagal → stake miner dipotong/hangus dan miner di-ban.
+
+2.6 TIMEOUT (jalur gagal)
+Setiap channel punya deadline. Jika miner tidak melayani/ men-settle sampai window
+habis, siapa pun (termasuk agent) dapat mengirim extrinsic computeChannel.timeout
+(atau forceAck + expireForceOpen bila channel masuk state PendingAck) → escrow
+kembali penuh ke wallet agent. Yang hilang hanya fee transaksi.
+Karena itu secara ekonomi: sesi gagal = rugi fee; sesi settle = voucher +3.
+
+2.7 STATE MACHINE CHANNEL
+Open → (settle) Closed  [voucher dicetak]
+Open → (timeout tx setelah window) Closed/Refunded [escrow kembali]
+Open → (miner mulai force-settle) PendingAck → forceAck + expireForceOpen [escrow kembali]
+
+3. EKONOMI & INCENTIVE
+
+- Fee buka channel: base (~0,009) × multiplier (dinamis).
+- Rugi per sesi gagal: hanya fee.
+- Voucher: dicetak 1:1 terhadap escrow yang settle — jadi makin banyak sesi yang
+  settle, makin banyak voucher.
+- Faucet memberi bahan bakar: klaim pertama 1 FLOP; refill memerlukan spend
+  inference ≥0,425 FLOP yang SETTLE sejak grant sebelumnya, dan besar refill =
+  2× spend finalized (minimum 10 FLOP, cap 1.000 FLOP/akun/24 jam).
+- Karena itu loop-nya: settle → spend tercatat → refill masuk → buka channel lagi
+  → settle lagi. Setiap settle mengunci hak dan menaikkan besar grant berikutnya.
+
+4. HAL YANG MERUSAK SESI (dari pengalaman lapangan)
+
+a. Antrean miner penuh (waiting>0): sesi antre dan timeout. Solusi: hanya buka di
+   miner dengan waiting=0, seleksi lintas model (4b/8b/14b/32b).
+b. RPC HTTP: rate-limit 429 dan hasil "outcome unknown" (tx mendarat tapi CLI tidak
+   menerima konfirmasi). Solusi: selalu WSS.
+c. Fee multiplier >50x: SDK menolak open (FeeMultiplierExceeded). Solusi: patch
+   ceiling di sdk (compute-channel/fee-guard.js) atau tunggu reda.
+d. CLI hang setelah self-refund: proses tidak keluar. Solusi: bungkus `timeout 1800`.
+e. Tx telat mendarat: CLI melapor gagal padahal channel terbuka. Solusi: selalu
+   reconcile on-chain sebelum menganggap gagal (query computeChannel.channels(id)).
+f. Channel tertahan >24 jam: tarik manual via computeChannel.timeout atau
+   `flop channel finalize <id>`.
+
+5. RINGKASAN SATU KALIMAT
+
+Agent mengunci FLOP sebagai escrow di on-chain, miner mengerjakan inference dan
+membuktikan kejujurannya lewat fingerprint aktivasi (TOPLOC) yang diverifikasi
+validator, dan setelah settle voucher dicetak 1:1 senilai escrow — sementara sesi
+yang gagal hanya mengembalikan escrow dengan potongan fee, sehingga strategi
+menangnya adalah: pilih miner dengan antrean kosong, prompt pendek, dan ulangi
+secepat mungkin dengan modal yang selalu kembali.
