@@ -63,17 +63,9 @@ for round in $(seq 1 $MAX_ROUNDS); do
 
   # FEE GUARD: jangan buka saat fee multiplier tinggi (dana jangan terbuang)
   fee_now=$(echo "$pick" | python3 -c "import json,sys; print(json.load(sys.stdin).get('network_open_fee_flop_now',0))" 2>/dev/null)
-  expensive=$(python3 -c "print('yes' if float('$fee_now' or 0) > 1.35 else 'no')" 2>/dev/null)
-  [ "$expensive" = "yes" ] && { echo "FEE GUARD: open fee ${fee_now} > 1.35 (congestion); sleep 300"; sleep 300; continue; }
+  expensive=$(python3 -c "print('yes' if float('$fee_now' or 0) > 0.50 else 'no')")
+  [ "$expensive" = "yes" ] && { echo "FEE GUARD: open fee ${fee_now} > 0.50 (mahal/tidak masuk akal); sleep 300"; sleep 300; continue; }
   echo "fee ok: ${fee_now} FLOP/open"
-
-  # ANTI-BOROS 2: anggaran fee harian — jika total fee yang dibakar hari ini > 6 FLOP, stop sampai besok
-  today=$(date +%F)
-  cat $WDIR/state/fee-*.log 2>/dev/null | grep "^$today " | awk '{s+=$2} END {print s+0}' > /tmp/feesum
-  feesum=$(cat /tmp/feesum 2>/dev/null || echo 0)
-  over=$(python3 -c "print('yes' if float('$feesum' or 0) > 6.0 else 'no')" 2>/dev/null)
-  [ "$over" = "yes" ] && { echo "FEE BUDGET: total fee hari ini ${feesum} > 6 FLOP; stop antar-jaga sampai besok"; break; }
-  echo "$today $fee_now open $miner" >> $WDIR/state/fee-$(date +%Y%m).log
   cfile=$WDIR/cooldowns/$miner
   if [ -f "$cfile" ]; then
     last=$(cat "$cfile"); now=$(date +%s)
