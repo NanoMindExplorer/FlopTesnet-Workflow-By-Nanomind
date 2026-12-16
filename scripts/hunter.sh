@@ -19,6 +19,16 @@ f = float('$FREE_NOW' or 0)
 e = max(3.0, min(50.0, round(f*0.30, 1)))
 print(e)")
 echo "ESCROW ADAPTIF: free=${FREE_NOW:-?} -> escrow=${ESCROW}"
+
+# SINGLE-FLIGHT LOCK: cegah dua hunter jalan bersamaan (penyebab laporan/aksi ganda)
+LOCKDIR=$WDIR/state/hunter.lock
+if mkdir "$LOCKDIR" 2>/dev/null; then
+  echo $$ > "$LOCKDIR/pid"
+  trap 'rm -rf "$LOCKDIR"' EXIT
+else
+  echo "LOCK: hunter sudah berjalan (pid $(cat $LOCKDIR/pid 2>/dev/null)); exit"
+  exit 0
+fi
 MAX_ROUNDS=30
 
 get_free() {
@@ -46,9 +56,11 @@ for round in $(seq 1 $MAX_ROUNDS); do
   miner=""; ep=""; model=""
   for model_cand in qwen/qwen3-4b qwen/qwen3-8b qwen/qwen3-14b qwen/qwen3-32b-fp8; do
     pick=$(curl -s -m 30 "https://live.138-201-203-184.sslip.io/pick?model=$model_cand&flop=$ESCROW")
-    parsed=$(echo "$pick" | python3 -c "import json,sys; d=json.load(sys.stdin); print(d.get('miner',''), d.get('endpoint',''), d.get('waiting',99), d.get('in_progress',99))" 2>/dev/null)
+    parsed=$(echo "$pick" | python3 -c "import json,sys; d=json.load(sys.stdin); print(d.get('miner','-') or '-', d.get('endpoint','-') or '-', d.get('waiting',99), d.get('in_progress',99))" 2>/dev/null)
     [ -z "$parsed" ] && continue
-    set -- $parsed; cand=$1; cand_ep=$2; waiting=$3
+    read -r cand cand_ep waiting in_progress _rest <<EOF
+$parsed
+EOF
     [ -z "$cand" ] && continue
     [ "$waiting" != "0" ] && { echo "model $model_cand: pick=$cand waiting=$waiting (SKIP: antrian penuh)"; continue; }
     if [ -f "$WDIR/cooldowns/$cand" ]; then
