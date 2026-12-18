@@ -1,7 +1,5 @@
 keys/
 state/
 *.password
-*.json.key
-node_modules/
-*.log
-.env
+wallet.json
+agent.json
