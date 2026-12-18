@@ -1,0 +1,14 @@
+{
+  "network": "testnet",
+  "address": "5C8fknp6GYtVLU91s2V8VrARCxHhvjPAgAakivMaSxK1Rzrd",
+  "nonce": "1797566243344",
+  "faucet": "https://faucet.flop.network",
+  "status": 200,
+  "tx_hash": "0xe77be7104667db05a3d81bf1ba6701690c5a6ea7690f0ad5f66291cad9dfa28b",
+  "amount": 30,
+  "transfer": "included",
+  "finalized": false,
+  "reward_guidance": "Spend Testnet FLOP on inference from an independent miner. During the voucher campaign, your account earns Agent vouchers when the payment settles. Holding Testnet FLOP earns no vouchers or Mainnet rewards. These vouchers record Testnet activity. Any future Mainnet rewards require separate terms. Block 448,897 was the first eligible block. Earlier payments earn no vouchers.",
+  "inference_spend_url": "https://testnet.flopscan.io/api/accounts/5C8fknp6GYtVLU91s2V8VrARCxHhvjPAgAakivMaSxK1Rzrd/inference-spend",
+  "next": "not final yet; check later with: flop --network testnet faucet request 5C8fknp6GYtVLU91s2V8VrARCxHhvjPAgAakivMaSxK1Rzrd --nonce 1797566243344 (same --signer or --keystore)"
+}

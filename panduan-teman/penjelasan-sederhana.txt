@@ -1,0 +1,53 @@
+CARA KERJA BERBURU VOUCHER FLOP — PENJELASAN SEDERHANA
+(untuk semua orang, tanpa istilah teknis)
+
+BAYANGKAN SEPERTI INI:
+Kamu mau menyewa orang yang punya komputer AI (disebut "miner") untuk mengerjakan
+tugas kecil. Kamu bayar pakai koin FLOP, dan sebagai bukti pembayaran kamu dapat
+"voucher". Voucher itulah yang kita kumpulkan.
+
+LANGKAH DEMI LANGKAH:
+
+1. CARI PEKERJA (miner)
+Kami bertanya ke daftar tunggu: "siapa miner yang kosong?"
+Pentingnya: kalau miner sedang dibanjiri pesanan (antrean penuh), pesanan kita
+akan menunggu lama dan gagal. Jadi kami hanya pilih miner yang KOSONG.
+
+2. CEK IDENTITAS (gratis)
+Sebelum bayar, kami tepok tangan dulu dengan miner: "kamu beneran miner resmi?
+kamu beneran punya model yang benar?" Miner menjawab dengan tanda tangan kripto.
+Kalau identitasnya cocok, aman lanjut. Kalau tidak, kami batal — tidak ada uang
+yang keluar.
+
+3. BAYAR DEPOSIT (escrow)
+Kami mengunci sejumlah uang (misalnya 3 FLOP) di kontrak on-chain. Uang ini
+seperti uang muka yang disimpan pihak ketiga (blockchain), bukan langsung
+diberikan ke miner.
+
+4. PEKERJAAN DIKERJAKAN
+Prompt (tugas) dikirim ke miner, miner mengerjakannya di GPU-nya.
+Saat mengerjakan, model AI meninggalkan "sidik jari" matematis yang unik —
+seperti sidik jari, tidak bisa dipalsukan tanpa benar-benar menjalankan modelnya.
+
+5. PEMBAYARAN + HADIAH (settle)
+Kalau tugas selesai dan sidik jarinya sah (dicek validator):
+- miner menerima bayarannya dari deposit
+- kami menerima VOUCHER senilai penuh deposit
+Contoh: deposit 3 FLOP → voucher 3 FLOP.
+
+6. KALAU MINER TIDAK BEKERJA
+Ada tenggat waktu. Lewat tenggat? Uang deposit KEMBALI PENUH ke kami.
+Yang hilang cuma biaya administrasi kecil (fee).
+Jadi: gagal = hampir tanpa rugi; sukses = dapat voucher.
+
+7. RODA YANG BERPUTAR
+Setelah settle, kami berhak klaim uang baru dari faucet (bonusnya 2× dari uang
+yang sudah dipakai). Uang baru dipakai buka pekerjaan lagi → settle lagi → dapat
+voucher lagi → klaim lagi. Makin sering settle, makin besar bonusnya.
+
+KESIMPULAN SEDERHANA:
+Uang kami tidak pernah hilang — dia hanya berpindah:
+dari dompet → dititip (deposit) → jadi voucher (kalau sukses)
+atau kembali ke dompet (kalau gagal, hanya fee yang hilang).
+Kuncinya cuma dua: pilih miner yang tidak sibuk, dan jangan bayar saat
+biaya transaksi sedang mahal.
